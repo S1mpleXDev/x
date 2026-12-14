@@ -9,11 +9,13 @@ A compact UIKit launch overlay for an iOS app, built as a Theos tweak.
   - `GET https://discord.com/api/v10/invites/dwKnP54TxC?with_counts=true`
   - `GET https://discord.com/api/v10/invites/Kr2pvPfEUR?with_counts=true`
 - Uses the returned guild name, guild icon and count fields. Icons are loaded from Discord's CDN at runtime.
+- Persists the last successful server name, member counts and icon in the host app's `Library/Application Support/Advertisement` directory.
+- Displays the saved snapshot immediately on the next launch, then refreshes it from Discord in the background. Failed or offline requests leave the saved snapshot visible.
 - Displays the server attribution, name, `Members` and `Online` values.
 - Tapping a server copies its invite URL and opens the invite through iOS, allowing Discord's Universal Link handling to take over when available.
 - The centered Close control dismisses the overlay and returns focus to the host app.
 
-No member totals, server names or icon URLs are baked into the UI. The fallback names are used only when Discord cannot return invite data.
+No member totals, server names or icon URLs are baked into the UI. The fallback names are used only before the first successful fetch. Cached data remains visible when a later request fails.
 
 **Count note:** Discord's public invite API exposes these as `approximate_member_count` and `approximate_presence_count`. The tweak fetches and displays the current values returned by Discord; the endpoint itself does not provide an exact member census. See [Discord's Get Invite documentation](https://discord.com/developers/docs/resources/invite#get-invite).
 
