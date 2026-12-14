@@ -172,7 +172,7 @@ static void ADSaveInviteCache(NSString *inviteCode, NSDictionary *payload, NSDic
 - (void)loadInviteCode:(NSString *)code;
 - (void)loadCachedInviteCode:(NSString *)code;
 - (void)setServerName:(NSString *)name memberCount:(id)members onlineCount:(id)online;
-- (void)loadIconForGuildID:(NSString *)guildID hash:(NSString *)iconHash;
+- (void)loadIconForGuildID:(NSString *)guildID hash:(NSString *)iconHash inviteCode:(NSString *)inviteCode;
 @end
 
 @implementation ADServerCard
