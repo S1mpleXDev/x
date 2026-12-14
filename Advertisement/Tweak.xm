@@ -178,7 +178,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
 
     _countsLabel = [[UILabel alloc] init];
     _countsLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _countsLabel.text = @"Members: —\nOnline: —";
+    _countsLabel.text = [NSString stringWithFormat:@"%@\n%@", [NSString stringWithFormat:ADLocalized(@"members"), @"—"], [NSString stringWithFormat:ADLocalized(@"online"), @"—"]];
     _countsLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.72];
     _countsLabel.font = [UIFont monospacedDigitSystemFontOfSize:10.5 weight:UIFontWeightMedium];
     _countsLabel.textAlignment = NSTextAlignmentCenter;
@@ -250,8 +250,9 @@ static NSURLRequest *ADRequest(NSURL *url) {
         if ([name isKindOfClass:[NSString class]] && name.length > 0) {
             self.nameLabel.text = name;
         }
-        self.countsLabel.text = [NSString stringWithFormat:@"Members: %@\nOnline: %@",
-                                 ADFormattedCount(members), ADFormattedCount(online)];
+        self.countsLabel.text = [NSString stringWithFormat:@"%@\\n%@",
+            [NSString stringWithFormat:ADLocalized(@"members"), ADFormattedCount(members)],
+            [NSString stringWithFormat:ADLocalized(@"online"), ADFormattedCount(online)]];
     });
 }
 
