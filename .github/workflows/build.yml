@@ -1,0 +1,57 @@
+name: Build Advertisement
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "Advertisement/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build iOS arm64 dylib
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Theos
+        uses: Randomblock1/theos-action@v1
+        with:
+          theos-dir: theos
+          theos-src: https://github.com/theos/theos
+          theos-sdks: https://github.com/theos/sdks
+          theos-sdks-branch: master
+
+      - name: Compile tweak
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C Advertisement clean all FINALPACKAGE=1
+
+          DYLIB_PATH="$(find Advertisement -type f -name 'Advertisement.dylib' -print -quit)"
+          if [[ -z "$DYLIB_PATH" ]]; then
+            echo "Theos completed without producing Advertisement.dylib."
+            find Advertisement -maxdepth 5 -type f -print
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$DYLIB_PATH" dist/Advertisement.dylib
+          cp Advertisement/Advertisement.plist dist/Advertisement.plist
+
+          file dist/Advertisement.dylib
+          xcrun --sdk iphoneos lipo -info dist/Advertisement.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Advertisement-iOS-arm64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
