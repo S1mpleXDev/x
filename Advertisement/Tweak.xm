@@ -250,7 +250,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
         if ([name isKindOfClass:[NSString class]] && name.length > 0) {
             self.nameLabel.text = name;
         }
-        self.countsLabel.text = [NSString stringWithFormat:@"%@\\n%@",
+        self.countsLabel.text = [NSString stringWithFormat:@"%@\n%@",
             [NSString stringWithFormat:ADLocalized(@"members"), ADFormattedCount(members)],
             [NSString stringWithFormat:ADLocalized(@"online"), ADFormattedCount(online)]];
     });
