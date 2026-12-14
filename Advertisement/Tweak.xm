@@ -14,6 +14,75 @@ static UIWindow *ADOverlayWindow = nil;
 static UIWindow *ADPreviousKeyWindow = nil;
 static BOOL ADDidPresent = NO;
 
+
+#pragma mark - Localization
+
+static NSString *ADLanguageCode(void) {
+    NSString *preferred = NSLocale.preferredLanguages.firstObject ?: @"en";
+    NSString *code = [[preferred componentsSeparatedByCharactersInSet:
+        [NSCharacterSet characterSetWithCharactersInString:@"-_"]] firstObject];
+    return code.lowercaseString ?: @"en";
+}
+
+static NSString *ADLocalized(NSString *key) {
+    static NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *translations;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        translations = @{
+            @"close": @{
+                @"en": @"Close", @"fr": @"Fermer", @"ar": @"إغلاق",
+                @"es": @"Cerrar", @"de": @"Schließen", @"pt": @"Fechar",
+                @"tr": @"Kapat", @"ru": @"Закрыть", @"zh": @"关闭",
+                @"ja": @"閉じる", @"ko": @"닫기"
+            },
+            @"members": @{
+                @"en": @"Members: %@", @"fr": @"Membres : %@", @"ar": @"الأعضاء: %@",
+                @"es": @"Miembros: %@", @"de": @"Mitglieder: %@", @"pt": @"Membros: %@",
+                @"tr": @"Üyeler: %@", @"ru": @"Участники: %@", @"zh": @"成员：%@",
+                @"ja": @"メンバー: %@", @"ko": @"멤버: %@"
+            },
+            @"online": @{
+                @"en": @"Online: %@", @"fr": @"En ligne : %@", @"ar": @"المتصلون: %@",
+                @"es": @"En línea: %@", @"de": @"Online: %@", @"pt": @"Online: %@",
+                @"tr": @"Çevrimiçi: %@", @"ru": @"В сети: %@", @"zh": @"在线：%@",
+                @"ja": @"オンライン: %@", @"ko": @"온라인: %@"
+            },
+            @"tap_hint": @{
+                @"en": @"Tap to copy / join server", @"fr": @"Toucher pour copier / rejoindre",
+                @"ar": @"اضغط للنسخ / الانضمام", @"es": @"Toca para copiar / unirte",
+                @"de": @"Tippen zum Kopieren / Beitreten", @"pt": @"Toque para copiar / entrar",
+                @"tr": @"Kopyalamak / katılmak için dokun", @"ru": @"Нажмите, чтобы скопировать / войти",
+                @"zh": @"轻点以复制 / 加入服务器", @"ja": @"タップしてコピー / サーバーに参加",
+                @"ko": @"탭하여 복사 / 서버 참가"
+            },
+            @"cracked_by": @{
+                @"en": @"CRACKED BY @60ve", @"fr": @"CRACKÉ PAR @60ve",
+                @"ar": @"تم الكراك بواسطة @60ve", @"es": @"CRACKEADO POR @60ve",
+                @"de": @"GEKNACKT VON @60ve", @"pt": @"CRACKEADO POR @60ve",
+                @"tr": @"KIRAN: @60ve", @"ru": @"ВЗЛОМАНО @60ve",
+                @"zh": @"破解者：@60ve", @"ja": @"クラック担当: @60ve", @"ko": @"크랙: @60ve"
+            },
+            @"published_by": @{
+                @"en": @"PUBLISHED AND ADVERTISED BY @simplex00",
+                @"fr": @"PUBLIÉ ET PROMU PAR @simplex00",
+                @"ar": @"نُشر وتم الترويج له بواسطة @simplex00",
+                @"es": @"PUBLICADO Y PROMOCIONADO POR @simplex00",
+                @"de": @"VERÖFFENTLICHT UND BEWORBEN VON @simplex00",
+                @"pt": @"PUBLICADO E DIVULGADO POR @simplex00",
+                @"tr": @"YAYINLAYAN VE TANITAN: @simplex00",
+                @"ru": @"ОПУБЛИКОВАНО И ПРОДВИГАЕТСЯ @simplex00",
+                @"zh": @"发布及推广：@simplex00",
+                @"ja": @"公開・宣伝: @simplex00",
+                @"ko": @"게시 및 홍보: @simplex00"
+            }
+        };
+    });
+
+    NSString *language = ADLanguageCode();
+    NSDictionary *localized = translations[key];
+    return localized[language] ?: localized[@"en"] ?: key;
+}
+
 #pragma mark - Formatting
 
 static NSString *ADFormattedCount(id value) {
@@ -44,9 +113,12 @@ static NSURLRequest *ADRequest(NSURL *url) {
 @property(nonatomic, strong) UIImageView *iconView;
 @property(nonatomic, strong) UILabel *nameLabel;
 @property(nonatomic, strong) UILabel *countsLabel;
+@property(nonatomic, strong) UILabel *hintLabel;
 @property(nonatomic, copy) void (^tapHandler)(void);
 - (instancetype)initWithAttribution:(NSString *)attribution fallbackName:(NSString *)fallbackName;
 - (void)loadInviteCode:(NSString *)code;
+- (void)setServerName:(NSString *)name memberCount:(id)members onlineCount:(id)online;
+- (void)loadIconForGuildID:(NSString *)guildID hash:(NSString *)iconHash;
 @end
 
 @implementation ADServerCard
@@ -114,10 +186,21 @@ static NSURLRequest *ADRequest(NSURL *url) {
     _countsLabel.adjustsFontSizeToFitWidth = YES;
     _countsLabel.minimumScaleFactor = 0.78;
 
+    _hintLabel = [[UILabel alloc] init];
+    _hintLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _hintLabel.text = ADLocalized(@"tap_hint");
+    _hintLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.38];
+    _hintLabel.font = [UIFont systemFontOfSize:7.5 weight:UIFontWeightMedium];
+    _hintLabel.textAlignment = NSTextAlignmentCenter;
+    _hintLabel.numberOfLines = 1;
+    _hintLabel.adjustsFontSizeToFitWidth = YES;
+    _hintLabel.minimumScaleFactor = 0.65;
+
     [self addSubview:_attributionLabel];
     [self addSubview:_iconView];
     [self addSubview:_nameLabel];
     [self addSubview:_countsLabel];
+    [self addSubview:_hintLabel];
 
     UIButton *tapButton = [UIButton buttonWithType:UIButtonTypeCustom];
     tapButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -144,7 +227,10 @@ static NSURLRequest *ADRequest(NSURL *url) {
         [_countsLabel.topAnchor constraintEqualToAnchor:_nameLabel.bottomAnchor constant:5.0],
         [_countsLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:5.0],
         [_countsLabel.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-5.0],
-        [_countsLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor constant:-10.0],
+        [_countsLabel.bottomAnchor constraintLessThanOrEqualToAnchor:_hintLabel.topAnchor constant:-4.0],
+        [_hintLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:5.0],
+        [_hintLabel.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-5.0],
+        [_hintLabel.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-9.0],
 
         [tapButton.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
         [tapButton.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
@@ -290,10 +376,10 @@ static NSURLRequest *ADRequest(NSURL *url) {
     self.panel = panel;
 
     ADServerCard *cracked = [[ADServerCard alloc]
-        initWithAttribution:@"CRACKED BY THIS SERVER"
+        initWithAttribution:ADLocalized(@"cracked_by")
         fallbackName:@"Discord Server"];
     ADServerCard *published = [[ADServerCard alloc]
-        initWithAttribution:@"PUBLISHED AND ADVERTISED BY THIS"
+        initWithAttribution:ADLocalized(@"published_by")
         fallbackName:@"SimpleXServer"];
 
     __weak typeof(self) weakSelf = self;
@@ -318,7 +404,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
     closeButton.layer.cornerRadius = 18.0;
     closeButton.layer.borderWidth = 1.0;
     closeButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
-    [closeButton setTitle:@"Close" forState:UIControlStateNormal];
+    [closeButton setTitle:ADLocalized(@"close") forState:UIControlStateNormal];
     [closeButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     closeButton.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
     [closeButton addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];
