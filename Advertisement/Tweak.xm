@@ -185,6 +185,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:ADRequest(url)
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            (void)response;
             if (error || data.length == 0) return;
             UIImage *image = [UIImage imageWithData:data];
             if (!image) return;
@@ -208,6 +209,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:ADRequest(url)
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            (void)response;
             if (error || data.length == 0) {
                 [weakSelf setServerName:nil memberCount:nil onlineCount:nil];
                 return;
@@ -384,6 +386,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
         self.view.alpha = 0.0;
         self.panel.transform = CGAffineTransformMakeScale(0.97, 0.97);
     } completion:^(BOOL finished) {
+        (void)finished;
         ADOverlayWindow.hidden = YES;
         ADOverlayWindow.rootViewController = nil;
         ADOverlayWindow = nil;
@@ -405,6 +408,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
 @implementation ADLaunchObserver
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
+    (void)notification;
     if (ADDidPresent) return;
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)),
