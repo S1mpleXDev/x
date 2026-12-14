@@ -106,6 +106,59 @@ static NSURLRequest *ADRequest(NSURL *url) {
     return request;
 }
 
+
+#pragma mark - Persistent server cache
+
+static NSURL *ADCacheDirectoryURL(void) {
+    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory, NSUserDomainMask, YES);
+    NSString *basePath = paths.firstObject;
+    if (basePath.length == 0) return nil;
+
+    NSString *directoryPath = [basePath stringByAppendingPathComponent:@"Advertisement"];
+    NSError *directoryError = nil;
+    [[NSFileManager defaultManager] createDirectoryAtPath:directoryPath
+                              withIntermediateDirectories:YES
+                                               attributes:nil
+                                                    error:&directoryError];
+    if (directoryError) return nil;
+    return [NSURL fileURLWithPath:directoryPath isDirectory:YES];
+}
+
+static NSURL *ADCacheFileURL(NSString *inviteCode, NSString *kind) {
+    NSURL *directoryURL = ADCacheDirectoryURL();
+    if (!directoryURL || inviteCode.length == 0 || kind.length == 0) return nil;
+
+    NSString *filename = [NSString stringWithFormat:@"%@-%@.%@",
+                          kind, inviteCode, [kind isEqualToString:@"icon"] ? @"png" : @"json"];
+    return [directoryURL URLByAppendingPathComponent:filename];
+}
+
+static void ADSaveInviteCache(NSString *inviteCode, NSDictionary *payload, NSDictionary *guild) {
+    NSURL *cacheURL = ADCacheFileURL(inviteCode, @"invite");
+    if (!cacheURL || ![payload isKindOfClass:[NSDictionary class]] ||
+        ![guild isKindOfClass:[NSDictionary class]]) return;
+
+    NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
+
+    id name = guild[@"name"];
+    id members = payload[@"approximate_member_count"];
+    id online = payload[@"approximate_presence_count"];
+    id guildID = guild[@"id"];
+    id iconHash = guild[@"icon"];
+
+    if ([name isKindOfClass:[NSString class]]) snapshot[@"name"] = name;
+    if ([members isKindOfClass:[NSNumber class]]) snapshot[@"members"] = members;
+    if ([online isKindOfClass:[NSNumber class]]) snapshot[@"online"] = online;
+    if ([guildID isKindOfClass:[NSString class]]) snapshot[@"guild_id"] = guildID;
+    if ([iconHash isKindOfClass:[NSString class]]) snapshot[@"icon_hash"] = iconHash;
+
+    NSError *serializationError = nil;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:&serializationError];
+    if (!data || serializationError) return;
+    [data writeToURL:cacheURL options:NSDataWritingAtomic error:nil];
+}
+
 #pragma mark - Server card
 
 @interface ADServerCard : UIView
@@ -117,6 +170,7 @@ static NSURLRequest *ADRequest(NSURL *url) {
 @property(nonatomic, copy) void (^tapHandler)(void);
 - (instancetype)initWithAttribution:(NSString *)attribution fallbackName:(NSString *)fallbackName;
 - (void)loadInviteCode:(NSString *)code;
+- (void)loadCachedInviteCode:(NSString *)code;
 - (void)setServerName:(NSString *)name memberCount:(id)members onlineCount:(id)online;
 - (void)loadIconForGuildID:(NSString *)guildID hash:(NSString *)iconHash;
 @end
@@ -256,7 +310,30 @@ static NSURLRequest *ADRequest(NSURL *url) {
     });
 }
 
-- (void)loadIconForGuildID:(NSString *)guildID hash:(NSString *)iconHash {
+
+- (void)loadCachedInviteCode:(NSString *)code {
+    NSURL *cacheURL = ADCacheFileURL(code, @"invite");
+    NSData *data = cacheURL ? [NSData dataWithContentsOfURL:cacheURL] : nil;
+    if (data.length > 0) {
+        NSError *jsonError = nil;
+        id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+        if (!jsonError && [object isKindOfClass:[NSDictionary class]]) {
+            NSDictionary *snapshot = (NSDictionary *)object;
+            [self setServerName:snapshot[@"name"]
+                    memberCount:snapshot[@"members"]
+                     onlineCount:snapshot[@"online"]];
+        }
+    }
+
+    NSURL *iconURL = ADCacheFileURL(code, @"icon");
+    UIImage *cachedIcon = iconURL ? [UIImage imageWithContentsOfFile:iconURL.path] : nil;
+    if (cachedIcon) {
+        self.iconView.image = cachedIcon;
+        self.iconView.subviews.firstObject.hidden = YES;
+    }
+}
+
+- (void)loadIconForGuildID:(NSString *)guildID hash:(NSString *)iconHash inviteCode:(NSString *)inviteCode {
     if (![guildID isKindOfClass:[NSString class]] || guildID.length == 0 ||
         ![iconHash isKindOfClass:[NSString class]] || iconHash.length == 0) {
         return;
@@ -276,6 +353,11 @@ static NSURLRequest *ADRequest(NSURL *url) {
             if (error || data.length == 0) return;
             UIImage *image = [UIImage imageWithData:data];
             if (!image) return;
+            NSData *pngData = UIImagePNGRepresentation(image);
+            NSURL *cachedIconURL = ADCacheFileURL(inviteCode, @"icon");
+            if (pngData && cachedIconURL) {
+                [pngData writeToURL:cachedIconURL options:NSDataWritingAtomic error:nil];
+            }
             dispatch_async(dispatch_get_main_queue(), ^{
                 weakSelf.iconView.image = image;
                 weakSelf.iconView.subviews.firstObject.hidden = YES;
@@ -285,6 +367,8 @@ static NSURLRequest *ADRequest(NSURL *url) {
 }
 
 - (void)loadInviteCode:(NSString *)code {
+    [self loadCachedInviteCode:code];
+
     NSString *urlString = [NSString stringWithFormat:@"%@%@?with_counts=true",
                            ADInviteAPIBaseURL, code];
     NSURL *url = [NSURL URLWithString:urlString];
@@ -298,14 +382,12 @@ static NSURLRequest *ADRequest(NSURL *url) {
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             (void)response;
             if (error || data.length == 0) {
-                [weakSelf setServerName:nil memberCount:nil onlineCount:nil];
                 return;
             }
 
             NSError *jsonError = nil;
             id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
             if (jsonError || ![object isKindOfClass:[NSDictionary class]]) {
-                [weakSelf setServerName:nil memberCount:nil onlineCount:nil];
                 return;
             }
 
@@ -314,7 +396,6 @@ static NSURLRequest *ADRequest(NSURL *url) {
                 ? payload[@"guild"] : nil;
 
             if (!guild) {
-                [weakSelf setServerName:nil memberCount:nil onlineCount:nil];
                 return;
             }
 
@@ -326,7 +407,8 @@ static NSURLRequest *ADRequest(NSURL *url) {
                         memberCount:payload[@"approximate_member_count"]
                          onlineCount:payload[@"approximate_presence_count"]];
 
-            [weakSelf loadIconForGuildID:guildID hash:iconHash];
+            ADSaveInviteCache(code, payload, guild);
+            [weakSelf loadIconForGuildID:guildID hash:iconHash inviteCode:code];
         }];
     [task resume];
 }
