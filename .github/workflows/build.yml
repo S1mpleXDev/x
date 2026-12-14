@@ -9,13 +9,17 @@ on:
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
+concurrency:
+  group: advertisement-main
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   build:
     name: Build iOS arm64 dylib
-    runs-on: macos-15
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,7 +50,8 @@ jobs:
           cp Advertisement/Advertisement.plist dist/Advertisement.plist
 
           file dist/Advertisement.dylib
-          xcrun --sdk iphoneos lipo -info dist/Advertisement.dylib
+          file dist/Advertisement.dylib | tee dist/binary-info.txt
+          grep -qi 'arm64' dist/binary-info.txt
 
       - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
